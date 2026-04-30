@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>can i copy you?</title>
+
+<!-- Social / Open Graph -->
+<meta name="description" content="Two models, one body. A face classifier reads your emotion. A pose classifier reads your action. They do not know about each other. Watch them disagree.">
+<meta property="og:title" content="can i copy you?">
+<meta property="og:description" content="Two neural networks misread you, simultaneously.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+
+<!-- Favicon: a tiny "?" glyph rendered as SVG data URI -->
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90' fill='white'>?</text></svg>">
+
+<!-- TensorFlow.js + Teachable Machine -->
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8.3/dist/teachablemachine-image.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/pose@0.8.6/dist/teachablemachine-pose.min.js"></script>
+
+<style>
+/* ==========================================================
+   can i copy you? — visual language
+   monospace / black / red (face) + cyan (body)
+   ========================================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,300;0,400;0,500;1,300&display=swap');
+
+:root {
+  --bg:      #050505;
+  --fg:      #e8e8e8;
+  --accent:  #ff3860;
+  --accent2: #3ed6ff;
+  --dim:     #555;
+  --dim2:    #333;
+  --mono:    'IBM Plex Mono', 'Courier New', monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { font-size: 15px; }
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--mono);
+  font-weight: 300;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3rem 1.5rem 5rem;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---- Header ---- */
+.header {
+  text-align: center;
+  margin-bottom: 2.5rem;
+  max-width: 560px;
+}
+.header h1 {
+  font-weight: 300;
+  font-size: 1.4rem;
+  letter-spacing: 0.25em;
+  text-transform: lowercase;
+  margin-bottom: 0.75rem;
+}
+.header .tagline {
+  color: var(--dim);
+  font-size: 0.75rem;
+  line-height: 1.7;
+  font-style: italic;
+}
+
+/* ---- Consent ---- */
+.consent {
+  border: 1px solid var(--dim2);
+  padding: 2rem;
+  max-width: 560px;
+  width: 100%;
+  font-size: 0.8rem;
+  line-height: 1.7;
+  margin-bottom: 2rem;
+}
+.consent p { margin-bottom: 1rem; }
+.consent p:last-of-type { margin-bottom: 1.5rem; }
+.consent em { color: var(--fg); font-style: normal; font-weight: 400; }
+
+.btn {
+  display: inline-block;
+  background: transparent;
+  color: var(--fg);
+  border: 1px solid var(--fg);
+  padding: 0.7rem 1.6rem;
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: 0.8rem;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+.btn:hover { background: var(--fg); color: var(--bg); }
+.btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+/* ---- Stage ---- */
+.stage {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.8rem;
+  width: 100%;
+  max-width: 780px;
+}
+.stage.active { display: flex; }
+
+.section-label {
+  font-size: 0.6rem;
+  letter-spacing: 0.18em;
+  color: var(--dim);
+  text-transform: uppercase;
+}
+
+/* ---- Webcam ---- */
+.webcam-wrap { text-align: center; }
+.webcam-wrap .section-label { margin-bottom: 0.5rem; }
+#webcam-container canvas {
+  display: block;
+  width: 320px;
+  height: 320px;
+  border: 1px solid var(--dim2);
+}
+
+/* ---- Contradiction ---- */
+.contradiction {
+  width: 100%;
+  border-top: 1px solid var(--dim2);
+  border-bottom: 1px solid var(--dim2);
+  padding: 1.2rem 0;
+  text-align: center;
+}
+.contradiction .section-label { margin-bottom: 0.5rem; }
+.contradiction .score {
+  font-size: 2.4rem;
+  font-weight: 300;
+  letter-spacing: 0.08em;
+  color: var(--fg);
+  line-height: 1;
+}
+.contradiction .reading {
+  font-size: 0.75rem;
+  color: var(--dim);
+  margin-top: 0.5rem;
+  min-height: 1.2em;
+}
+.contradiction .reading .face { color: var(--accent); }
+.contradiction .reading .pose { color: var(--accent2); }
+
+/* ---- Dual panels ---- */
+.dual {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.8rem;
+  width: 100%;
+}
+.branch { display: flex; flex-direction: column; }
+.branch .section-label { text-align: center; margin-bottom: 0.3rem; }
+.branch .model-tag {
+  font-size: 0.65rem;
+  text-align: center;
+  color: var(--dim);
+  margin-bottom: 0.7rem;
+}
+.branch.face .model-tag span { color: var(--accent); }
+.branch.pose .model-tag span { color: var(--accent2); }
+
+.reaction {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  background-color: #0c0c0c;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  border: 1px solid var(--dim2);
+  margin-bottom: 0.8rem;
+}
+
+/* ---- Probability bars ---- */
+.prob-row {
+  display: grid;
+  grid-template-columns: 95px 1fr 36px;
+  gap: 0.5rem;
+  align-items: center;
+  font-size: 0.6rem;
+  margin-bottom: 3px;
+}
+.prob-name {
+  text-align: right;
+  color: var(--dim);
+  text-transform: lowercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.prob-row.top .prob-name { color: var(--fg); font-weight: 400; }
+.prob-bar {
+  height: 7px;
+  background: #141414;
+  position: relative;
+  overflow: hidden;
+}
+.prob-fill {
+  height: 100%;
+  background: var(--dim2);
+  transition: width 100ms linear;
+}
+.branch.face .prob-row.top .prob-fill { background: var(--accent); }
+.branch.pose .prob-row.top .prob-fill { background: var(--accent2); }
+.prob-val {
+  color: var(--dim);
+  font-size: 0.58rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Controls ---- */
+.controls {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.7rem;
+  color: var(--dim);
+  border-top: 1px solid var(--dim2);
+  padding-top: 1rem;
+}
+.meta { display: flex; gap: 1.5rem; flex-wrap: wrap; }
+.meta span b { color: var(--fg); font-weight: 400; }
+
+/* ---- Footer ---- */
+.colophon {
+  margin-top: 3rem;
+  font-size: 0.6rem;
+  color: var(--dim);
+  text-align: center;
+  line-height: 1.8;
+  max-width: 480px;
+}
+.colophon a { color: var(--dim); text-decoration: underline; text-underline-offset: 2px; }
+.colophon a:hover { color: var(--fg); }
+
+/* ---- Responsive ---- */
+@media (max-width: 680px) {
+  html { font-size: 14px; }
+  .dual { grid-template-columns: 1fr; }
+  #webcam-container canvas { width: 280px; height: 280px; }
+  .prob-row { grid-template-columns: 80px 1fr 32px; }
+}
+</style>
+</head>
+<body>
+
+<!-- ====== Header ====== -->
+<div class="header">
+  <h1>can i copy you?</h1>
+  <p class="tagline">two models, one body. a face classifier reads your emotion. a pose classifier reads your action. they do not know about each other. watch them disagree.</p>
+</div>
+
+<!-- ====== Consent ====== -->
+<div class="consent" id="consent">
+  <p><em>before you start.</em> this page will ask for camera access. all processing happens locally in your browser — no images leave your device, nothing is recorded or uploaded.</p>
+  <p>two separate neural networks will look at the same video stream simultaneously. one was trained to recognize paul ekman's eight "basic emotions" from your face. the other was trained to recognize nine everyday actions from your body. neither framework is empirically settled; both are widely deployed.</p>
+  <p>you are invited to be misread, twice.</p>
+  <button class="btn" id="start-btn">i consent &rarr; start</button>
+</div>
+
+<!-- ====== Stage ====== -->
+<div class="stage" id="stage">
+
+  <!-- Shared webcam -->
+  <div class="webcam-wrap">
+    <div class="section-label">what the camera sees (shared source)</div>
+    <div id="webcam-container"></div>
+  </div>
+
+  <!-- Contradiction readout -->
+  <div class="contradiction">
+    <div class="section-label">contradiction index</div>
+    <div class="score" id="contradiction-value">0.00</div>
+    <div class="reading" id="contradiction-reading">&mdash;</div>
+  </div>
+
+  <!-- Dual reaction panels -->
+  <div class="dual">
+    <div class="branch face">
+      <div class="section-label">face branch</div>
+      <div class="model-tag"><span>model: emotion (ekman 8)</span></div>
+      <div class="reaction" id="face-reaction"></div>
+      <div id="face-probs"></div>
+    </div>
+    <div class="branch pose">
+      <div class="section-label">body branch</div>
+      <div class="model-tag"><span>model: action (posenet 9)</span></div>
+      <div class="reaction" id="pose-reaction"></div>
+      <div id="pose-probs"></div>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <div class="meta">
+      <span>face: <b id="face-smoothed">&mdash;</b></span>
+      <span>body: <b id="pose-smoothed">&mdash;</b></span>
+      <span>switches: <b id="switch-count">0</b></span>
+    </div>
+    <button class="btn" id="stop-btn">stop</button>
+  </div>
+</div>
+
+<!-- ====== Colophon ====== -->
+<div class="colophon" id="colophon">
+  <em>can i copy you?</em> — Shiyun Li (李诗韵)<br>
+  PhD research, University of Bologna · LILEC<br>
+  <a href="https://lishiyun.org" target="_blank" rel="noopener">lishiyun.org</a>
+</div>
+
+<!-- ====== Application logic ====== -->
+<script>
+(function () {
+  'use strict';
+
+  // ===========================================================
+  //  Configuration
+  // ===========================================================
+  var FACE_DIR  = 'models/face';
+  var POSE_DIR  = 'models/pose';
+  var IMG_ROOT  = 'img';
+  var IMG_EXT   = 'jpg';
+  var PROBE_MAX = 60;        // try image indices 0 .. N per label
+  var CAM_SIZE  = 320;
+  var SMOOTH_N  = 15;        // sliding-window frames (~0.25 s at 60 fps)
+
+  // ===========================================================
+  //  State
+  // ===========================================================
+  var faceModel, poseModel, webcam;
+  var faceLabels = [], poseLabels = [];
+  var faceBuf = [], poseBuf = [];
+  var lastFace = null, lastPose = null;
+  var switches = 0;
+  var pool = {};             // { label: [verified image URLs] }
+  var running = false;
+
+  // ===========================================================
+  //  Bootstrap
+  // ===========================================================
+  var startBtn = document.getElementById('start-btn');
+  var stopBtn  = document.getElementById('stop-btn');
+  startBtn.addEventListener('click', start);
+  stopBtn.addEventListener('click', stop);
+
+  async function start() {
+    try {
+      startBtn.disabled = true;
+      startBtn.textContent = 'loading models\u2026';
+
+      // Load both models + metadata in parallel
+      var results = await Promise.all([
+        tmImage.load(FACE_DIR + '/model.json', FACE_DIR + '/metadata.json'),
+        tmPose.load(POSE_DIR + '/model.json',  POSE_DIR + '/metadata.json'),
+        fetch(FACE_DIR + '/metadata.json').then(function (r) { return r.json(); }),
+        fetch(POSE_DIR + '/metadata.json').then(function (r) { return r.json(); })
+      ]);
+      faceModel  = results[0];
+      poseModel  = results[1];
+      faceLabels = results[2].labels.map(function (l) { return l.trim(); });
+      poseLabels = results[3].labels.map(function (l) { return l.trim(); });
+
+      // Build probability-bar DOM
+      buildBars('face-probs', faceLabels, 'face');
+      buildBars('pose-probs', poseLabels, 'pose');
+
+      // Single shared webcam
+      var flip = true;
+      webcam = new tmImage.Webcam(CAM_SIZE, CAM_SIZE, flip);
+      await webcam.setup();
+      await webcam.play();
+
+      // Pre-probe image folders
+      faceLabels.concat(poseLabels).forEach(probeImages);
+
+      // Show stage
+      document.getElementById('consent').style.display = 'none';
+      document.getElementById('colophon').style.display = 'none';
+      document.getElementById('stage').classList.add('active');
+      document.getElementById('webcam-container').appendChild(webcam.canvas);
+
+      running = true;
+      window.requestAnimationFrame(loop);
+    } catch (err) {
+      console.error(err);
+      startBtn.disabled = false;
+      startBtn.textContent = 'retry';
+      window.alert(
+        'failed to start: ' + err.message + '\n\n' +
+        'checklist:\n' +
+        '  • models/face/  and  models/pose/  each contain model.json, metadata.json, weights.bin\n' +
+        '  • page is served via HTTP (not file://)\n' +
+        '  • camera permission was granted'
+      );
+    }
+  }
+
+  function stop() {
+    running = false;
+    try { webcam && webcam.stop(); } catch (_) {}
+    document.getElementById('stage').classList.remove('active');
+    document.getElementById('consent').style.display = '';
+    document.getElementById('colophon').style.display = '';
+    startBtn.disabled = false;
+    startBtn.textContent = 'i consent \u2192 start';
+    faceBuf = []; poseBuf = [];
+    lastFace = null; lastPose = null;
+    switches = 0;
+  }
+
+  // ===========================================================
+  //  Probability bars
+  // ===========================================================
+  function buildBars(containerId, labels, branch) {
+    var c = document.getElementById(containerId);
+    c.innerHTML = '';
+    for (var i = 0; i < labels.length; i++) {
+      var row = document.createElement('div');
+      row.className = 'prob-row';
+      row.id = branch + '-row-' + i;
+      row.innerHTML =
+        '<div class="prob-name" title="' + labels[i] + '">' + labels[i] + '</div>' +
+        '<div class="prob-bar"><div class="prob-fill" id="' + branch + '-fill-' + i + '"></div></div>' +
+        '<div class="prob-val" id="' + branch + '-val-' + i + '">.00</div>';
+      c.appendChild(row);
+    }
+  }
+
+  // ===========================================================
+  //  Main loop
+  // ===========================================================
+  async function loop() {
+    if (!running) return;
+    webcam.update();
+
+    // Both models read the SAME frame, in parallel
+    var both = await Promise.all([
+      faceModel.predict(webcam.canvas),
+      poseModel.estimatePose(webcam.canvas).then(function (r) {
+        return poseModel.predict(r.posenetOutput);
+      })
+    ]);
+
+    var fi = updateBranch('face', both[0], faceLabels, faceBuf);
+    var pi = updateBranch('pose', both[1], poseLabels, poseBuf);
+
+    // Contradiction index: geometric mean of both top-1 confidences
+    var ci = Math.sqrt(fi.topProb * pi.topProb);
+    document.getElementById('contradiction-value').textContent = ci.toFixed(2);
+    document.getElementById('contradiction-reading').innerHTML =
+      'the machine sees: <span class="face">' + fi.smoothed + '</span>' +
+      ' <span style="color:var(--dim)">+</span> ' +
+      '<span class="pose">' + pi.smoothed + '</span>';
+
+    // Swap reaction images only when smoothed label changes
+    if (fi.smoothed !== lastFace) {
+      lastFace = fi.smoothed;
+      switches++;
+      document.getElementById('switch-count').textContent = switches;
+      showReaction('face-reaction', fi.smoothed);
+    }
+    if (pi.smoothed !== lastPose) {
+      lastPose = pi.smoothed;
+      switches++;
+      document.getElementById('switch-count').textContent = switches;
+      showReaction('pose-reaction', pi.smoothed);
+    }
+
+    window.requestAnimationFrame(loop);
+  }
+
+  // ===========================================================
+  //  Branch update helper
+  // ===========================================================
+  function updateBranch(branch, prediction, labels, buf) {
+    var topIdx = 0;
+    for (var i = 0; i < prediction.length; i++) {
+      var p = prediction[i].probability;
+      if (p > prediction[topIdx].probability) topIdx = i;
+      document.getElementById(branch + '-fill-' + i).style.width = (p * 100).toFixed(0) + '%';
+      document.getElementById(branch + '-val-' + i).textContent = p.toFixed(2);
+    }
+
+    // Highlight top row
+    var rows = document.querySelectorAll('.branch.' + branch + ' .prob-row');
+    for (var j = 0; j < rows.length; j++) rows[j].classList.remove('top');
+    var topRow = document.getElementById(branch + '-row-' + topIdx);
+    if (topRow) topRow.classList.add('top');
+
+    // Sliding-window majority vote
+    var topLabel = labels[topIdx];
+    buf.push(topLabel);
+    if (buf.length > SMOOTH_N) buf.shift();
+
+    var counts = {};
+    for (var k = 0; k < buf.length; k++) counts[buf[k]] = (counts[buf[k]] || 0) + 1;
+    var smoothed = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; })[0];
+
+    document.getElementById(branch + '-smoothed').textContent = smoothed;
+    return { topProb: prediction[topIdx].probability, smoothed: smoothed };
+  }
+
+  // ===========================================================
+  //  Lazy image probing
+  // ===========================================================
+  function probeImages(label) {
+    if (pool[label]) return;
+    pool[label] = [];
+    for (var i = 0; i < PROBE_MAX; i++) {
+      var url = IMG_ROOT + '/' + encodeURIComponent(label) + '/' + i + '.' + IMG_EXT;
+      var img = new Image();
+      (function (u) {
+        img.onload = function () { pool[label].push(u); };
+      })(url);
+      img.src = url;
+    }
+  }
+
+  function showReaction(elId, label) {
+    var p = pool[label] || [];
+    var el = document.getElementById(elId);
+    if (p.length === 0) {
+      probeImages(label);
+      el.style.backgroundImage = 'none';
+      return;
+    }
+    el.style.backgroundImage = "url('" + p[Math.floor(Math.random() * p.length)] + "')";
+  }
+
+})();
+</script>
+</body>
+</html>
