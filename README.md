@@ -5,9 +5,9 @@
 *Two models, one body. A face classifier reads your emotion. A pose classifier reads your action. They do not know about each other. Watch them disagree.*
 
 An interactive art installation by **Shiyun Li (李诗韵)**
-PhD Research · University of Bologna · LILEC
+PhD Research · Department of the Arts, University of Bologna
 
-→ [Live demo](https://<your-username>.github.io/can-i-copy-you/)
+→ [Live demo](https://lishiyun0919.github.io/can-i-copy-you/)
 
 ---
 
@@ -35,7 +35,7 @@ All inference runs locally. No images leave your device.
 ### 1. Clone
 
 ```bash
-git clone https://github.com/<your-username>/can-i-copy-you.git
+git clone https://github.com/lishiyun0919/can-i-copy-you.git
 cd can-i-copy-you
 ```
 
@@ -103,7 +103,7 @@ git commit -m "initial commit"
 git push origin main
 ```
 
-Then go to **Settings → Pages → Source: main branch** and your site will be live at `https://<your-username>.github.io/can-i-copy-you/`.
+Then go to **Settings → Pages → Source: main branch** and your site will be live at `https://lishiyun0919.github.io/can-i-copy-you/`.
 
 > ⚠️ **GitHub Pages has a soft limit of ~1 GB per repo**. If your `img/` folder is very large, consider using [Git LFS](https://git-lfs.github.com/) or hosting images externally and updating `IMG_ROOT` in the code.
 
@@ -172,7 +172,7 @@ can-i-copy-you/
 
 ## Research context
 
-This work is part of a doctoral research project at the University of Bologna (LILEC department) investigating the intersection of machine vision, visual culture, and data politics. The dual-model design is informed by:
+This work is part of a doctoral research project at the University of Bologna (Department of the Arts) investigating the intersection of machine vision, visual culture, and data politics. The dual-model design is informed by:
 
 - **Barrett et al. (2019)** — challenging the scientific basis of facial emotion recognition
 - **Crawford & Paglen (2019)** — the politics of ML training-set taxonomies
@@ -197,4 +197,4 @@ The reaction images in `img/` and the trained model weights in `models/` are par
 
 **Shiyun Li (李诗韵)**
 [lishiyun.org](https://lishiyun.org)
-University of Bologna · LILEC
+Department of the Arts, University of Bologna

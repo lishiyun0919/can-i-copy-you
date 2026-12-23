@@ -322,7 +322,7 @@ body {
 <!-- ====== Colophon ====== -->
 <div class="colophon" id="colophon">
   <em>can i copy you?</em> — Shiyun Li (李诗韵)<br>
-  PhD research, University of Bologna · LILEC<br>
+  PhD research, Department of the Arts, University of Bologna<br>
   <a href="https://lishiyun.org" target="_blank" rel="noopener">lishiyun.org</a>
 </div>
 
@@ -351,6 +351,7 @@ body {
   var lastFace = null, lastPose = null;
   var switches = 0;
   var pool = {};             // { label: [verified image URLs] }
+  var folderOf = {};         // { label: folder name }, some folder names end with a space
   var running = false;
 
   // ===========================================================
@@ -377,6 +378,7 @@ body {
       poseModel  = results[1];
       faceLabels = results[2].labels.map(function (l) { return l.trim(); });
       poseLabels = results[3].labels.map(function (l) { return l.trim(); });
+      results[2].labels.concat(results[3].labels).forEach(function (l) { folderOf[l.trim()] = l; });
 
       // Build probability-bar DOM
       buildBars('face-probs', faceLabels, 'face');
@@ -525,10 +527,17 @@ body {
     if (pool[label]) return;
     pool[label] = [];
     for (var i = 0; i < PROBE_MAX; i++) {
-      var url = IMG_ROOT + '/' + encodeURIComponent(label) + '/' + i + '.' + IMG_EXT;
+      var url = IMG_ROOT + '/' + encodeURIComponent(folderOf[label] || label) + '/' + i + '.' + IMG_EXT;
       var img = new Image();
       (function (u) {
-        img.onload = function () { pool[label].push(u); };
+        img.onload = function () {
+          pool[label].push(u);
+          // the label on screen was still waiting for its first picture
+          if (pool[label].length === 1) {
+            if (label === lastFace) showReaction('face-reaction', label);
+            if (label === lastPose) showReaction('pose-reaction', label);
+          }
+        };
       })(url);
       img.src = url;
     }
